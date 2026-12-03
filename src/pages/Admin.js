@@ -26,6 +26,7 @@ function Admin() {
   const [error, setError] = useState("");
 
   const [sheetUrlInput, setSheetUrlInput] = useState(() => getSheetApiUrl());
+  const [showSheetConfig, setShowSheetConfig] = useState(false);
   const [activeTab, setActiveTab] = useState("products");
   const [toast, setToast] = useState("");
 
@@ -350,20 +351,34 @@ function Admin() {
           {error && <p>{error}</p>}
         </form>
 
-        <form onSubmit={handleSaveSheetUrl} className="sheet-config-form">
-          <label className="sheet-config-label">
-            Google Apps Script Web App URL
-          </label>
-          <input
-            type="url"
-            placeholder="https://script.google.com/macros/s/.../exec"
-            value={sheetUrlInput}
-            onChange={(e) => setSheetUrlInput(e.target.value)}
-          />
-          <button type="submit" className="secondary-action-btn">
-            Save Google Sheet URL
+        <div className="sheet-config-toggle">
+          <button
+            type="button"
+            className="link-toggle-btn"
+            onClick={() => setShowSheetConfig((prev) => !prev)}
+          >
+            {showSheetConfig
+              ? "Hide Advanced Sheet URL"
+              : "Advanced: Change Google Sheet URL"}
           </button>
-        </form>
+        </div>
+
+        {showSheetConfig && (
+          <form onSubmit={handleSaveSheetUrl} className="sheet-config-form">
+            <label className="sheet-config-label">
+              Google Apps Script Web App URL
+            </label>
+            <input
+              type="url"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              value={sheetUrlInput}
+              onChange={(e) => setSheetUrlInput(e.target.value)}
+            />
+            <button type="submit" className="secondary-action-btn">
+              Save Google Sheet URL
+            </button>
+          </form>
+        )}
       </div>
     );
   }

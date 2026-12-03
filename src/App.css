@@ -1509,3 +1509,24 @@ body {
   background: #444;
   margin-top: 8px;
 }
+
+.sheet-config-toggle {
+  margin-top: 16px;
+}
+
+.login-container .link-toggle-btn {
+  background: transparent;
+  color: #7b1e1e;
+  border: none;
+  padding: 4px;
+  margin-top: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.login-container .link-toggle-btn:hover {
+  transform: none;
+  box-shadow: none;
+}
