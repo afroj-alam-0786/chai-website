@@ -155,8 +155,10 @@ function Menu() {
           ? `Table: ${customer.table}`
           : `Mobile: ${customer.mobile}, Address: ${customer.address}`;
 
-      emailjs
-        .send(
+      let emailSent = false;
+      let emailErrorMsg = "";
+      try {
+        await emailjs.send(
           "service_azvkc0b",
           "template_0sxnue9",
           {
@@ -173,8 +175,12 @@ function Menu() {
             total: orderTotal
           },
           "jGxGnPwRSLdXP0pqr"
-        )
-        .catch((err) => console.log("EmailJS warning:", err));
+        );
+        emailSent = true;
+      } catch (emailErr) {
+        console.log("EmailJS warning:", emailErr);
+        emailErrorMsg = emailErr?.text || emailErr?.message || "Email failed";
+      }
 
       setShowForm(false);
       setCart([]);
@@ -186,7 +192,11 @@ function Menu() {
         table: ""
       });
 
-      showMsg(`Order ${data.order?.id || ""} placed (${modeLabel})!`);
+      showMsg(
+        emailSent
+          ? `Order ${data.order?.id || ""} placed (${modeLabel}) & email sent!`
+          : `Order ${data.order?.id || ""} placed (${modeLabel}), email failed: ${emailErrorMsg}`
+      );
     } catch (err) {
       alert(
         err.message ||

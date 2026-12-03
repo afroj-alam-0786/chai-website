@@ -569,7 +569,7 @@ function Admin() {
                     <td>{order.id}</td>
                     <td>{order.name}</td>
                     <td>
-                      <span className={`mode-badge ${order.orderType}`}>
+                      <span className={`mode-badge mode-${order.orderType}`}>
                         {order.orderType === "restaurant" ? "Restaurant" : "Home"}
                       </span>
                     </td>
@@ -590,6 +590,7 @@ function Admin() {
                           }
                         >
                           <option value="New Order">New Order</option>
+                          <option value="Pending">Pending</option>
                           <option value="Preparing">Preparing</option>
                           <option value="Ready">Ready</option>
                           <option value="Delivered">Delivered</option>

@@ -576,7 +576,14 @@ function doPost(e) {
       });
       if (!match) return jsonResponse({ error: "Order not found", status: 404 });
 
-      const allowed = ["New Order", "Preparing", "Ready", "Delivered", "Cancelled"];
+      const allowed = [
+        "New Order",
+        "Pending",
+        "Preparing",
+        "Ready",
+        "Delivered",
+        "Cancelled"
+      ];
       const nextStatus = String(body.status || "").trim();
       if (allowed.indexOf(nextStatus) === -1) {
         return jsonResponse({ error: "Invalid order status", status: 400 });

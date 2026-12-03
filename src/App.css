@@ -1396,18 +1396,21 @@ body {
 
 .mode-badge {
   display: inline-block;
+  width: auto;
+  height: auto;
+  position: static;
   padding: 4px 10px;
   border-radius: 14px;
   font-size: 12px;
   font-weight: 700;
 }
 
-.mode-badge.restaurant {
+.mode-badge.mode-restaurant {
   background: #fef3c7;
   color: #92400e;
 }
 
-.mode-badge.home {
+.mode-badge.mode-home {
   background: #dbeafe;
   color: #1e40af;
 }
