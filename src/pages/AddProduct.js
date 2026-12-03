@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { API_BASE_URL, getAdminToken, setAdminToken } from "../api";
+import {
+  createProduct,
+  getAdminToken,
+  isGoogleSheetMode,
+  loginAdmin,
+  setAdminToken,
+  verifyAdmin
+} from "../api";
 
 function AddProduct() {
   const [token, setToken] = useState(() => getAdminToken());
@@ -15,7 +22,8 @@ function AddProduct() {
     name: "",
     price: "",
     status: "active",
-    description: ""
+    description: "",
+    imageUrl: ""
   });
 
   const [image, setImage] = useState(null);
@@ -30,13 +38,7 @@ function AddProduct() {
     }
 
     let cancelled = false;
-    fetch(`${API_BASE_URL}/api/admin/verify`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("Unauthorized");
-        return res.json();
-      })
+    verifyAdmin(token)
       .then(() => {
         if (!cancelled) setIsAuthorized(true);
       })
@@ -61,22 +63,13 @@ function AddProduct() {
     setLoginError("");
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/admin/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(loginForm)
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setLoginError(data.message || "Invalid credentials");
-        return;
-      }
+      const data = await loginAdmin(loginForm.username, loginForm.password);
       setAdminToken(data.token);
       setToken(data.token);
       setIsAuthorized(true);
       setLoginForm({ username: "", password: "" });
-    } catch {
-      setLoginError("Backend server unreachable. Start node backend/server.js");
+    } catch (err) {
+      setLoginError(err.message || "Invalid credentials");
     }
   };
 
@@ -94,45 +87,23 @@ function AddProduct() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!image) {
+    if (!isGoogleSheetMode() && !image) {
       alert("Please select a product image");
       return;
     }
 
     setSubmitting(true);
-    const formData = new FormData();
-    if (product.id.trim()) {
-      formData.append("id", product.id.trim());
-    }
-    formData.append("name", product.name);
-    formData.append("price", product.price);
-    formData.append("status", product.status);
-    formData.append("description", product.description);
-    formData.append("image", image);
-
     try {
-      const response = await fetch(`${API_BASE_URL}/api/products`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`
-        },
-        body: formData
+      const data = await createProduct({
+        token,
+        id: product.id,
+        name: product.name,
+        price: product.price,
+        status: product.status,
+        description: product.description,
+        imageFile: image,
+        imageUrl: product.imageUrl
       });
-
-      const data = await response.json();
-
-      if (response.status === 401) {
-        setAdminToken("");
-        setToken("");
-        setIsAuthorized(false);
-        alert("Session expired. Please log in again.");
-        return;
-      }
-
-      if (!response.ok) {
-        alert(data.message || "Product add failed");
-        return;
-      }
 
       setMessage(data.message || "Product added successfully");
 
@@ -141,7 +112,8 @@ function AddProduct() {
         name: "",
         price: "",
         status: "active",
-        description: ""
+        description: "",
+        imageUrl: ""
       });
 
       setImage(null);
@@ -151,8 +123,14 @@ function AddProduct() {
         setMessage("");
       }, 3000);
     } catch (error) {
-      console.log("FETCH ERROR:", error);
-      alert("Fetch failed: " + error.message);
+      if (error.status === 401) {
+        setAdminToken("");
+        setToken("");
+        setIsAuthorized(false);
+        alert("Session expired. Please log in again.");
+        return;
+      }
+      alert(error.message || "Product add failed");
     } finally {
       setSubmitting(false);
     }
@@ -240,8 +218,18 @@ function AddProduct() {
             type="file"
             accept="image/*"
             onChange={handleImageChange}
-            required
+            required={!isGoogleSheetMode()}
           />
+
+          {isGoogleSheetMode() && (
+            <input
+              type="url"
+              name="imageUrl"
+              placeholder="Or paste Image URL (optional if file selected)"
+              value={product.imageUrl}
+              onChange={handleChange}
+            />
+          )}
 
           <select
             name="status"

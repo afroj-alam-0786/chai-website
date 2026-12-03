@@ -1471,3 +1471,23 @@ body {
   font-weight: 600;
   text-align: center;
 }
+
+.sheet-config-form {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #eee;
+  text-align: left;
+}
+
+.sheet-config-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #555;
+  margin-bottom: 4px;
+}
+
+.login-container .secondary-action-btn {
+  background: #444;
+  margin-top: 8px;
+}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_BASE_URL } from "../api";
+import { submitContact } from "../api";
 
 function Contact() {
   const [form, setForm] = useState({ name: "", mobile: "", message: "" });
@@ -12,20 +12,11 @@ function Contact() {
     setStatus("");
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/contact`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form)
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus(data.message || "Failed to send message");
-        return;
-      }
+      const data = await submitContact(form);
       setStatus(data.message || "Thank you! Your message has been sent.");
       setForm({ name: "", mobile: "", message: "" });
-    } catch {
-      setStatus("Could not connect to server. Please try again later.");
+    } catch (err) {
+      setStatus(err.message || "Could not connect to server. Please try again later.");
     } finally {
       setSubmitting(false);
     }

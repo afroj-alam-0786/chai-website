@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import emailjs from "@emailjs/browser";
 import { menuData as fallbackMenu } from "../data.js";
-import { API_BASE_URL, getImageUrl, getStaticImageUrl } from "../api.js";
+import {
+  createOrder,
+  fetchActiveProducts,
+  getImageUrl,
+  getStaticImageUrl
+} from "../api.js";
 
 function Menu() {
   const [products, setProducts] = useState([]);
@@ -32,13 +37,10 @@ function Menu() {
 
     const loadProducts = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/products`);
-        if (!res.ok) throw new Error("Failed to load menu");
-        const data = await res.json();
+        const data = await fetchActiveProducts();
         if (!cancelled) {
           setProducts(data);
           setBackendOffline(false);
-          // Sync cart item prices with latest backend prices
           setCart((prevCart) =>
             prevCart
               .map((cartItem) => {
@@ -132,33 +134,20 @@ function Menu() {
     const productsSummary = cart.map((p) => `${p.name} x${p.qty}`).join(", ");
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/orders`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          name: customer.name,
-          email: customer.email,
-          mobile: customer.mobile,
-          address: customer.address,
-          table: customer.table,
-          orderType,
-          items: cart.map((item) => ({
-            id: item.id,
-            name: item.name,
-            qty: item.qty
-          }))
-        })
+      const data = await createOrder({
+        name: customer.name,
+        email: customer.email,
+        mobile: customer.mobile,
+        address: customer.address,
+        table: customer.table,
+        orderType,
+        items: cart.map((item) => ({
+          id: item.id,
+          name: item.name,
+          qty: item.qty
+        }))
       });
 
-      const data = await response.json();
-      if (!response.ok) {
-        alert(data.message || "Could not place order");
-        return;
-      }
-
-      // Optional EmailJS notification (non-blocking)
       if (customer.email.trim()) {
         emailjs
           .send(
@@ -192,8 +181,10 @@ function Menu() {
       const modeLabel = orderType === "restaurant" ? "Restaurant" : "Home Delivery";
       showMsg(`Order ${data.order?.id || ""} placed (${modeLabel})!`);
     } catch (err) {
-      console.log(err);
-      alert("Unable to connect to server. Please make sure the backend is running.");
+      alert(
+        err.message ||
+          "Unable to connect to server. Please configure Google Sheet API or start the backend."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -229,8 +220,9 @@ function Menu() {
 
       {backendOffline && (
         <p className="offline-banner">
-          Backend server is offline — showing default menu. Start{" "}
-          <code>node backend/server.js</code> to load live products & place orders.
+          Backend / Google Sheet API is not connected yet — showing default menu.
+          Set your Google Apps Script URL in Owner settings or run{" "}
+          <code>node backend/server.js</code> locally.
         </p>
       )}
 

@@ -1,6 +1,20 @@
 import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
-import { API_BASE_URL, getAdminToken, getImageUrl, setAdminToken } from "../api";
+import {
+  deleteProduct,
+  fetchAllOrders,
+  fetchAllProducts,
+  getAdminToken,
+  getImageUrl,
+  getSheetApiUrl,
+  isGoogleSheetMode,
+  loginAdmin,
+  setAdminToken,
+  setSheetApiUrl,
+  updateOrderStatus,
+  updateProduct,
+  verifyAdmin
+} from "../api";
 
 function Admin() {
   const [token, setToken] = useState(() => getAdminToken());
@@ -10,6 +24,7 @@ function Admin() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
+  const [sheetUrlInput, setSheetUrlInput] = useState(() => getSheetApiUrl());
   const [activeTab, setActiveTab] = useState("products");
   const [toast, setToast] = useState("");
 
@@ -37,14 +52,6 @@ function Admin() {
     setProducts([]);
   }, []);
 
-  const authHeaders = useCallback(
-    () => ({
-      Authorization: `Bearer ${token}`
-    }),
-    [token]
-  );
-
-  // Verify existing session token on mount
   useEffect(() => {
     if (!token) {
       setCheckingAuth(false);
@@ -53,13 +60,7 @@ function Admin() {
     }
 
     let cancelled = false;
-    fetch(`${API_BASE_URL}/api/admin/verify`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("Session expired");
-        return res.json();
-      })
+    verifyAdmin(token)
       .then(() => {
         if (!cancelled) setIsLoggedIn(true);
       })
@@ -75,32 +76,20 @@ function Admin() {
     };
   }, [token, handleLogout]);
 
-  const fetchOrders = useCallback(async () => {
+  const loadOrders = useCallback(async () => {
     if (!token) return;
-    const res = await fetch(`${API_BASE_URL}/api/orders`, {
-      headers: authHeaders()
-    });
-    if (res.status === 401) {
-      handleLogout();
-      return;
-    }
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await fetchAllOrders(token);
       setOrders(data);
+    } catch (err) {
+      if (err.status === 401) handleLogout();
     }
-  }, [token, authHeaders, handleLogout]);
+  }, [token, handleLogout]);
 
-  const fetchProducts = useCallback(async () => {
+  const loadProducts = useCallback(async () => {
     if (!token) return;
-    const res = await fetch(`${API_BASE_URL}/api/products?all=true`, {
-      headers: authHeaders()
-    });
-    if (res.status === 401) {
-      handleLogout();
-      return;
-    }
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await fetchAllProducts(token);
       setProducts(data);
       const nextPrices = {};
       const nextNames = {};
@@ -110,45 +99,56 @@ function Admin() {
       });
       setPriceDrafts(nextPrices);
       setNameDrafts(nextNames);
+    } catch (err) {
+      if (err.status === 401) handleLogout();
     }
-  }, [token, authHeaders, handleLogout]);
+  }, [token, handleLogout]);
 
   useEffect(() => {
     if (!isLoggedIn) return;
-    fetchOrders();
-    fetchProducts();
-  }, [isLoggedIn, fetchOrders, fetchProducts]);
+    loadOrders();
+    loadProducts();
+  }, [isLoggedIn, loadOrders, loadProducts]);
+
+  const handleSaveSheetUrl = (e) => {
+    e.preventDefault();
+    setSheetApiUrl(sheetUrlInput);
+    handleLogout();
+    showToast(
+      sheetUrlInput.trim()
+        ? "Google Sheet API URL saved for this browser!"
+        : "Cleared Google Sheet URL (using Node.js backend)"
+    );
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/admin/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.message || "Invalid username or password");
-        return;
-      }
+      const data = await loginAdmin(username, password);
       setAdminToken(data.token);
       setToken(data.token);
       setIsLoggedIn(true);
       setUsername("");
       setPassword("");
-    } catch {
-      setError("Backend server is unreachable. Start node backend/server.js");
+    } catch (err) {
+      setError(
+        err.message ||
+          "Backend unreachable. Save your Google Sheet Web App URL below or start node backend/server.js."
+      );
     }
   };
 
   const handleUpdateProduct = async (productId, overrides = {}) => {
     const draftPrice =
-      overrides.price !== undefined ? overrides.price : Number(priceDrafts[productId]);
+      overrides.price !== undefined
+        ? overrides.price
+        : Number(priceDrafts[productId]);
     const draftName =
-      overrides.name !== undefined ? overrides.name : (nameDrafts[productId] || "").trim();
+      overrides.name !== undefined
+        ? overrides.name
+        : (nameDrafts[productId] || "").trim();
 
     if (!Number.isFinite(draftPrice) || draftPrice <= 0) {
       alert("Price must be greater than 0");
@@ -161,29 +161,18 @@ function Admin() {
 
     setSavingId(String(productId));
     try {
-      const res = await fetch(`${API_BASE_URL}/api/products/${encodeURIComponent(productId)}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          ...authHeaders()
-        },
-        body: JSON.stringify({
-          name: draftName,
-          price: draftPrice,
-          ...(overrides.status ? { status: overrides.status } : {})
-        })
+      const data = await updateProduct(token, productId, {
+        name: draftName,
+        price: draftPrice,
+        ...(overrides.status ? { status: overrides.status } : {})
       });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.message || "Failed to update product");
-        return;
-      }
       setProducts((prev) =>
         prev.map((p) => (String(p.id) === String(productId) ? data.product : p))
       );
       showToast(`Updated ${data.product.name} (₹ ${data.product.price})`);
-    } catch {
-      alert("Error updating product");
+    } catch (err) {
+      if (err.status === 401) handleLogout();
+      alert(err.message || "Error updating product");
     } finally {
       setSavingId("");
     }
@@ -193,47 +182,28 @@ function Admin() {
     if (!window.confirm(`Delete "${product.name}" from menu?`)) return;
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/products/${encodeURIComponent(product.id)}`, {
-        method: "DELETE",
-        headers: authHeaders()
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.message || "Delete failed");
-        return;
-      }
+      await deleteProduct(token, product.id);
       setProducts((prev) => prev.filter((p) => String(p.id) !== String(product.id)));
       showToast(`Deleted ${product.name}`);
-    } catch {
-      alert("Error deleting product");
+    } catch (err) {
+      if (err.status === 401) handleLogout();
+      alert(err.message || "Error deleting product");
     }
   };
 
-  const updateOrderStatus = async (orderId, nextStatus) => {
+  const handleStatusChange = async (orderId, nextStatus) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          ...authHeaders()
-        },
-        body: JSON.stringify({ status: nextStatus })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.message || "Failed to update order");
-        return;
-      }
+      const data = await updateOrderStatus(token, orderId, nextStatus);
       setOrders((prev) =>
         prev.map((o) => (String(o.id) === String(orderId) ? data.order : o))
       );
       showToast(`Order ${orderId} marked as ${nextStatus}`);
-    } catch {
-      alert("Error updating order");
+    } catch (err) {
+      if (err.status === 401) handleLogout();
+      alert(err.message || "Error updating order");
     }
   };
 
-  // Search + Mode Filter
   const filteredOrders = orders.filter((order) => {
     const matchesMode = modeFilter === "all" || order.orderType === modeFilter;
     const q = search.toLowerCase();
@@ -246,7 +216,6 @@ function Admin() {
     return matchesMode && matchesSearch;
   });
 
-  // Today stats
   const now = new Date();
   const todayOrders = orders.filter((order) => {
     if (!order.createdAt) return false;
@@ -262,7 +231,6 @@ function Admin() {
   const totalDelivered = todayOrders.filter((o) => o.status === "Delivered").length;
   const totalAmount = todayOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
 
-  // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / itemsPerPage));
   const safePage = Math.min(currentPage, totalPages);
   const indexOfLastItem = safePage * itemsPerPage;
@@ -284,7 +252,14 @@ function Admin() {
   if (!isLoggedIn) {
     return (
       <div className="login-container">
+        {toast && <div className="toast">{toast}</div>}
         <h2>Owner Login ☕</h2>
+        <p className="mode-hint" style={{ marginBottom: "10px" }}>
+          Storage:{" "}
+          <strong>
+            {isGoogleSheetMode() ? "Google Sheets" : "Local Node Backend"}
+          </strong>
+        </p>
 
         <form onSubmit={handleLogin}>
           <input
@@ -307,6 +282,21 @@ function Admin() {
 
           {error && <p>{error}</p>}
         </form>
+
+        <form onSubmit={handleSaveSheetUrl} className="sheet-config-form">
+          <label className="sheet-config-label">
+            Google Apps Script Web App URL (optional override)
+          </label>
+          <input
+            type="url"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            value={sheetUrlInput}
+            onChange={(e) => setSheetUrlInput(e.target.value)}
+          />
+          <button type="submit" className="secondary-action-btn">
+            Save Google Sheet URL
+          </button>
+        </form>
       </div>
     );
   }
@@ -316,7 +306,15 @@ function Admin() {
       {toast && <div className="toast">{toast}</div>}
 
       <div className="admin-header">
-        <h2>Owner Dashboard ☕</h2>
+        <div>
+          <h2>Owner Dashboard ☕</h2>
+          <small>
+            Connected to:{" "}
+            <strong>
+              {isGoogleSheetMode() ? "Google Sheets" : "Local Node Backend"}
+            </strong>
+          </small>
+        </div>
         <div className="admin-nav-actions">
           <Link to="/add-product" className="admin-link-btn">
             + Add Product
@@ -474,7 +472,7 @@ function Admin() {
               <option value="home">Home Delivery Mode</option>
             </select>
 
-            <button type="button" className="save-btn" onClick={fetchOrders}>
+            <button type="button" className="save-btn" onClick={loadOrders}>
               Refresh
             </button>
           </div>
@@ -516,7 +514,9 @@ function Admin() {
                         <select
                           className="status-select"
                           value={order.status}
-                          onChange={(e) => updateOrderStatus(order.id, e.target.value)}
+                          onChange={(e) =>
+                            handleStatusChange(order.id, e.target.value)
+                          }
                         >
                           <option value="New Order">New Order</option>
                           <option value="Preparing">Preparing</option>

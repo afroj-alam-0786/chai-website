@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_BASE_URL } from "../api";
+import { fetchActiveOrders } from "../api";
 
 function ActiveOrders() {
   const [orders, setOrders] = useState([]);
@@ -8,24 +8,22 @@ function ActiveOrders() {
   useEffect(() => {
     let cancelled = false;
 
-    const fetchOrders = async () => {
+    const loadOrders = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/orders/active`);
-        if (!res.ok) throw new Error("Failed to load active orders");
-        const data = await res.json();
+        const data = await fetchActiveOrders();
         if (!cancelled) {
           setOrders(data);
           setError("");
         }
       } catch {
         if (!cancelled) {
-          setError("Unable to reach backend server.");
+          setError("Unable to load active orders. Connect Google Sheet API or start the backend.");
         }
       }
     };
 
-    fetchOrders();
-    const interval = setInterval(fetchOrders, 5000);
+    loadOrders();
+    const interval = setInterval(loadOrders, 5000);
 
     return () => {
       cancelled = true;
