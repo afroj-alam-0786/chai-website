@@ -1,11 +1,16 @@
-import { useState } from "react";
-import { menuData } from "../data.js";
+import { useEffect, useState } from "react";
 import emailjs from "@emailjs/browser";
+import { menuData as fallbackMenu } from "../data.js";
+import { API_BASE_URL, getImageUrl } from "../api.js";
 
 function Menu() {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [backendOffline, setBackendOffline] = useState(false);
 
   const [cart, setCart] = useState([]);
   const [showForm, setShowForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [orderType, setOrderType] = useState("restaurant");
 
@@ -19,16 +24,55 @@ function Menu() {
 
   const showMsg = (text) => {
     setMessage(text);
-    setTimeout(() => setMessage(""), 2000);
+    setTimeout(() => setMessage(""), 3000);
   };
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadProducts = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/products`);
+        if (!res.ok) throw new Error("Failed to load menu");
+        const data = await res.json();
+        if (!cancelled) {
+          setProducts(data);
+          setBackendOffline(false);
+          // Sync cart item prices with latest backend prices
+          setCart((prevCart) =>
+            prevCart
+              .map((cartItem) => {
+                const live = data.find((p) => String(p.id) === String(cartItem.id));
+                return live ? { ...cartItem, name: live.name, price: live.price } : null;
+              })
+              .filter(Boolean)
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setProducts(fallbackMenu);
+          setBackendOffline(true);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadProducts();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const addToCart = (item) => {
-    const exist = cart.find(p => p.id === item.id);
+    const exist = cart.find((p) => String(p.id) === String(item.id));
 
     if (exist) {
-      setCart(cart.map(p =>
-        p.id === item.id ? { ...p, qty: p.qty + 1 } : p
-      ));
+      setCart(
+        cart.map((p) =>
+          String(p.id) === String(item.id) ? { ...p, qty: p.qty + 1 } : p
+        )
+      );
     } else {
       setCart([...cart, { ...item, qty: 1 }]);
     }
@@ -37,21 +81,25 @@ function Menu() {
   };
 
   const increase = (id) => {
-    setCart(cart.map(p =>
-      p.id === id ? { ...p, qty: p.qty + 1 } : p
-    ));
+    setCart(
+      cart.map((p) =>
+        String(p.id) === String(id) ? { ...p, qty: p.qty + 1 } : p
+      )
+    );
   };
 
   const decrease = (id) => {
     setCart(
-      cart.map(p =>
-        p.id === id ? { ...p, qty: p.qty - 1 } : p
-      ).filter(p => p.qty > 0)
+      cart
+        .map((p) =>
+          String(p.id) === String(id) ? { ...p, qty: p.qty - 1 } : p
+        )
+        .filter((p) => p.qty > 0)
     );
   };
 
   const removeItem = (id) => {
-    setCart(cart.filter(p => p.id !== id));
+    setCart(cart.filter((p) => String(p.id) !== String(id)));
   };
 
   const clearCart = () => {
@@ -68,61 +116,71 @@ function Menu() {
     setOrderType(type);
 
     if (type === "restaurant") {
-      setCustomer({ ...customer, mobile: "", address: "" });
+      setCustomer((prev) => ({ ...prev, mobile: "", address: "" }));
     }
 
     if (type === "home") {
-      setCustomer({ ...customer, table: "" });
+      setCustomer((prev) => ({ ...prev, table: "" }));
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (cart.length === 0) return;
 
-    const products = cart.map(p => `${p.name} x${p.qty}`).join(", ");
+    setSubmitting(true);
+    const productsSummary = cart.map((p) => `${p.name} x${p.qty}`).join(", ");
 
     try {
-      const formData = new FormData();
-
-      // Google Form Entry IDs
-      formData.append("entry.150111258", customer.name);       // Name
-      formData.append("entry.789277842", customer.email);      // Email
-      formData.append("entry.312034536", customer.mobile);     // Mobile
-      formData.append("entry.1703090026", customer.address);   // Address
-      formData.append("entry.2066540069", customer.table);     // Table
-      formData.append("entry.467535634", orderType);           // Order Type
-      formData.append("entry.266986643", products);            // Products
-      formData.append("entry.1871733710", total);              // Total
-      formData.append("entry.818826125", "New Order");         // Status
-
-      await fetch(
-        "https://docs.google.com/forms/d/e/1FAIpQLSf2IU3_IO4NO9lQptnv-HukI9sbb_nbbOH8kJloZBpG0HQhQA/formResponse",
-        {
-          method: "POST",
-          mode: "no-cors",
-          body: formData
-        }
-      );
-
-      await emailjs.send(
-        "service_szjclhc",
-        "template_zfly35j",
-        {
+      const response = await fetch(`${API_BASE_URL}/api/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
           name: customer.name,
           email: customer.email,
           mobile: customer.mobile,
           address: customer.address,
           table: customer.table,
-          orderType: orderType,
-          product: products,
-          total: total
-        },
-        "ByOTNmExEEpGWkkCj"
-      );
+          orderType,
+          items: cart.map((item) => ({
+            id: item.id,
+            name: item.name,
+            qty: item.qty
+          }))
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        alert(data.message || "Could not place order");
+        return;
+      }
+
+      // Optional EmailJS notification (non-blocking)
+      if (customer.email.trim()) {
+        emailjs
+          .send(
+            "service_szjclhc",
+            "template_zfly35j",
+            {
+              name: customer.name,
+              email: customer.email,
+              mobile: customer.mobile,
+              address: customer.address,
+              table: customer.table,
+              orderType,
+              product: productsSummary,
+              total: data.order?.total ?? total
+            },
+            "ByOTNmExEEpGWkkCj"
+          )
+          .catch((err) => console.log("EmailJS warning:", err));
+      }
 
       setShowForm(false);
       setCart([]);
-
       setCustomer({
         name: "",
         email: "",
@@ -131,43 +189,84 @@ function Menu() {
         table: ""
       });
 
-      showMsg("Order Placed Successfully");
-
+      const modeLabel = orderType === "restaurant" ? "Restaurant" : "Home Delivery";
+      showMsg(`Order ${data.order?.id || ""} placed (${modeLabel})!`);
     } catch (err) {
       console.log(err);
-      alert("Error");
+      alert("Unable to connect to server. Please make sure the backend is running.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="menu-container">
-
       <h2 className="menu-title">Our Special Menu ☕</h2>
+
+      {/* ORDER MODE SELECTOR */}
+      <div className="mode-selector">
+        <button
+          type="button"
+          className={`mode-btn ${orderType === "restaurant" ? "active" : ""}`}
+          onClick={() => handleOrderTypeChange("restaurant")}
+        >
+          🍽️ Restaurant Mode (Dine-In)
+        </button>
+        <button
+          type="button"
+          className={`mode-btn ${orderType === "home" ? "active" : ""}`}
+          onClick={() => handleOrderTypeChange("home")}
+        >
+          🏠 Home Delivery Mode
+        </button>
+      </div>
+
+      <p className="mode-hint">
+        {orderType === "restaurant"
+          ? "Ordering at our tea shop — you'll enter your table number at checkout."
+          : "Ordering from home — you'll enter your mobile number and delivery address at checkout."}
+      </p>
+
+      {backendOffline && (
+        <p className="offline-banner">
+          Backend server is offline — showing default menu. Start{" "}
+          <code>node backend/server.js</code> to load live products & place orders.
+        </p>
+      )}
 
       {message && <div className="toast">{message}</div>}
 
       {/* MENU */}
-      <div className="menu-grid">
-        {menuData.map(item => (
-          <div key={item.id} className="menu-card">
-            <img src={item.image} alt={item.name} />
-            <h3>{item.name}</h3>
-            <p>₹ {item.price}</p>
-            <button onClick={() => addToCart(item)}>Add To Cart</button>
-          </div>
-        ))}
-      </div>
+      {loading ? (
+        <p>Loading menu...</p>
+      ) : products.length === 0 ? (
+        <p>No products available right now.</p>
+      ) : (
+        <div className="menu-grid">
+          {products.map((item) => (
+            <div key={item.id} className="menu-card">
+              <img src={getImageUrl(item.image)} alt={item.name} />
+              <h3>{item.name}</h3>
+              {item.description && (
+                <p className="menu-desc">{item.description}</p>
+              )}
+              <p>₹ {item.price}</p>
+              <button onClick={() => addToCart(item)}>Add To Cart</button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* CART */}
       <div className="cart-container">
-
-        <h2>Cart</h2>
+        <h2>
+          Cart ({orderType === "restaurant" ? "Restaurant Mode" : "Home Mode"})
+        </h2>
 
         {cart.length === 0 && <p>Your cart is empty</p>}
 
-        {cart.map(item => (
+        {cart.map((item) => (
           <div key={item.id} className="cart-item">
-
             <div className="cart-name">{item.name}</div>
 
             <div className="cart-qty">
@@ -176,14 +275,11 @@ function Menu() {
               <button onClick={() => increase(item.id)}>+</button>
             </div>
 
-            <div className="cart-price">
-              ₹ {item.price * item.qty}
-            </div>
+            <div className="cart-price">₹ {item.price * item.qty}</div>
 
             <button className="remove-btn" onClick={() => removeItem(item.id)}>
               Remove
             </button>
-
           </div>
         ))}
 
@@ -192,7 +288,10 @@ function Menu() {
             <div className="cart-total">Total ₹ {total}</div>
 
             <div className="cart-actions">
-              <button className="checkout-btn" onClick={() => setShowForm(true)}>
+              <button
+                className="checkout-btn"
+                onClick={() => setShowForm(true)}
+              >
                 Checkout
               </button>
 
@@ -204,41 +303,45 @@ function Menu() {
         )}
       </div>
 
-      {/* FORM */}
+      {/* CHECKOUT FORM */}
       {showForm && (
         <div className="popup">
           <div className="popup-content">
+            <h3>
+              {orderType === "restaurant"
+                ? "Restaurant Order"
+                : "Home Delivery Order"}
+            </h3>
 
             <form onSubmit={handleSubmit}>
-
               <input
                 name="name"
-                placeholder="Name"
+                placeholder="Your Name"
                 value={customer.name}
                 onChange={handleChange}
                 required
               />
 
               <input
+                type="email"
                 name="email"
-                placeholder="Email"
+                placeholder="Email (optional, for receipt)"
                 value={customer.email}
                 onChange={handleChange}
-                required
               />
 
               <select
                 value={orderType}
                 onChange={(e) => handleOrderTypeChange(e.target.value)}
               >
-                <option value="restaurant">Restaurant</option>
-                <option value="home">Home</option>
+                <option value="restaurant">Restaurant Mode (Table)</option>
+                <option value="home">Home Delivery Mode</option>
               </select>
 
               {orderType === "restaurant" && (
                 <input
                   name="table"
-                  placeholder="Table"
+                  placeholder="Table Number (e.g. T-4)"
                   value={customer.table}
                   onChange={handleChange}
                   required
@@ -249,7 +352,7 @@ function Menu() {
                 <>
                   <input
                     name="mobile"
-                    placeholder="Mobile"
+                    placeholder="Mobile Number"
                     value={customer.mobile}
                     onChange={handleChange}
                     required
@@ -257,7 +360,7 @@ function Menu() {
 
                   <textarea
                     name="address"
-                    placeholder="Address"
+                    placeholder="Full Delivery Address"
                     value={customer.address}
                     onChange={handleChange}
                     required
@@ -266,9 +369,12 @@ function Menu() {
               )}
 
               <div className="form-buttons">
-
-                <button type="submit" className="confirm-btn">
-                  Confirm Order
+                <button
+                  type="submit"
+                  className="confirm-btn"
+                  disabled={submitting}
+                >
+                  {submitting ? "Placing Order..." : `Confirm Order (₹ ${total})`}
                 </button>
 
                 <button
@@ -278,15 +384,11 @@ function Menu() {
                 >
                   Cancel
                 </button>
-
               </div>
-
             </form>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }

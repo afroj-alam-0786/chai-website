@@ -4,9 +4,13 @@ import { Link } from "react-router-dom";
 function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const closeMenu = () => setMenuOpen(false);
+
   return (
     <nav className="navbar">
-      <img src="/images/logo.png" alt="logo" className="logo" />
+      <Link to="/" onClick={closeMenu}>
+        <img src="/images/logo.png" alt="logo" className="logo" />
+      </Link>
 
       {/* Hamburger Icon */}
       <div
@@ -17,13 +21,12 @@ function Navbar() {
       </div>
 
       <ul className={menuOpen ? "nav-links active" : "nav-links"}>
-        <li><Link to="/">Home</Link></li>
-        <li><Link to="/about">About</Link></li>
-        <li><Link to="/menu">Menu</Link></li>
-        <li><Link to="/contact">Contact</Link></li>
-        <li>
-          <a href="/active-orders">Active Orders</a>
-        </li>
+        <li><Link to="/" onClick={closeMenu}>Home</Link></li>
+        <li><Link to="/about" onClick={closeMenu}>About</Link></li>
+        <li><Link to="/menu" onClick={closeMenu}>Menu</Link></li>
+        <li><Link to="/contact" onClick={closeMenu}>Contact</Link></li>
+        <li><Link to="/active-orders" onClick={closeMenu}>Active Orders</Link></li>
+        <li><Link to="/admin" onClick={closeMenu}>Owner</Link></li>
       </ul>
     </nav>
   );
