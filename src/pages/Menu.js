@@ -148,25 +148,33 @@ function Menu() {
         }))
       });
 
-      if (customer.email.trim()) {
-        emailjs
-          .send(
-            "service_szjclhc",
-            "template_zfly35j",
-            {
-              name: customer.name,
-              email: customer.email,
-              mobile: customer.mobile,
-              address: customer.address,
-              table: customer.table,
-              orderType,
-              product: productsSummary,
-              total: data.order?.total ?? total
-            },
-            "ByOTNmExEEpGWkkCj"
-          )
-          .catch((err) => console.log("EmailJS warning:", err));
-      }
+      const orderTotal = data.order?.total ?? total;
+      const modeLabel = orderType === "restaurant" ? "Restaurant" : "Home Delivery";
+      const locationInfo =
+        orderType === "restaurant"
+          ? `Table: ${customer.table}`
+          : `Mobile: ${customer.mobile}, Address: ${customer.address}`;
+
+      emailjs
+        .send(
+          "service_azvkc0b",
+          "template_0sxnue9",
+          {
+            title: `${modeLabel} Order - ${customer.name}`,
+            time: new Date().toLocaleString(),
+            message: `${productsSummary} | ${locationInfo} | Total: ₹ ${orderTotal}`,
+            name: customer.name,
+            email: customer.email.trim() || "developer.afroj786@gmail.com",
+            mobile: customer.mobile,
+            address: customer.address,
+            table: customer.table,
+            orderType,
+            product: productsSummary,
+            total: orderTotal
+          },
+          "jGxGnPwRSLdXP0pqr"
+        )
+        .catch((err) => console.log("EmailJS warning:", err));
 
       setShowForm(false);
       setCart([]);
@@ -178,7 +186,6 @@ function Menu() {
         table: ""
       });
 
-      const modeLabel = orderType === "restaurant" ? "Restaurant" : "Home Delivery";
       showMsg(`Order ${data.order?.id || ""} placed (${modeLabel})!`);
     } catch (err) {
       alert(
