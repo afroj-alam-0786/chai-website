@@ -15,8 +15,17 @@ export function setAdminToken(token) {
   }
 }
 
+export function getStaticImageUrl(imagePath) {
+  if (!imagePath) return `${process.env.PUBLIC_URL}/images/normal.png`;
+  if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) {
+    return imagePath;
+  }
+  const normalized = imagePath.startsWith("/") ? imagePath : `/${imagePath}`;
+  return `${process.env.PUBLIC_URL}${normalized}`;
+}
+
 export function getImageUrl(imagePath) {
-  if (!imagePath) return "/images/normal.png";
+  if (!imagePath) return getStaticImageUrl("/images/normal.png");
   if (imagePath.startsWith("http://") || imagePath.startsWith("https://")) {
     return imagePath;
   }

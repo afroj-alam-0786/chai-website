@@ -4,7 +4,7 @@ function About() {
       <div className="about-card">
 
         <div className="about-image">
-          <img src="/images/owner.png" alt="Owner" />
+          <img src={`${process.env.PUBLIC_URL}/images/owner.png`} alt="Owner" />
         </div>
 
         <div className="about-content">

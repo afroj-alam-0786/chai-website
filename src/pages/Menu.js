@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import emailjs from "@emailjs/browser";
 import { menuData as fallbackMenu } from "../data.js";
-import { API_BASE_URL, getImageUrl } from "../api.js";
+import { API_BASE_URL, getImageUrl, getStaticImageUrl } from "../api.js";
 
 function Menu() {
   const [products, setProducts] = useState([]);
@@ -245,7 +245,14 @@ function Menu() {
         <div className="menu-grid">
           {products.map((item) => (
             <div key={item.id} className="menu-card">
-              <img src={getImageUrl(item.image)} alt={item.name} />
+              <img
+                src={
+                  backendOffline
+                    ? getStaticImageUrl(item.image)
+                    : getImageUrl(item.image)
+                }
+                alt={item.name}
+              />
               <h3>{item.name}</h3>
               {item.description && (
                 <p className="menu-desc">{item.description}</p>

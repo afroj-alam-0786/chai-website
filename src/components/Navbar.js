@@ -9,7 +9,7 @@ function Navbar() {
   return (
     <nav className="navbar">
       <Link to="/" onClick={closeMenu}>
-        <img src="/images/logo.png" alt="logo" className="logo" />
+        <img src={`${process.env.PUBLIC_URL}/images/logo.png`} alt="logo" className="logo" />
       </Link>
 
       {/* Hamburger Icon */}

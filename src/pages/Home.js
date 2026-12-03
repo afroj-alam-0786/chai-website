@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 function Home() {
   return (
     <div className="home">
-      <img src="/images/hero11.jpg" alt="chai" className="hero" />
+      <img src={`${process.env.PUBLIC_URL}/images/hero11.jpg`} alt="chai" className="hero" />
       <h1 className="moving-text">
         Welcome to Desi Chai Piyakkad ☕
       </h1>

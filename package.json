@@ -2,6 +2,7 @@
   "name": "desi-chai-piyakkad",
   "version": "0.1.0",
   "private": true,
+  "homepage": "https://afroj-alam-0786.github.io/chai-website",
   "dependencies": {
     "@emailjs/browser": "^5.0.3",
     "@testing-library/dom": "^10.4.1",
