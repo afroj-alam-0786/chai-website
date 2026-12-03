@@ -11,13 +11,26 @@ export function getSheetApiUrl() {
   return (saved || DEFAULT_SHEET_API_URL || "").trim();
 }
 
+export function isValidAppsScriptExecUrl(url) {
+  const trimmed = (url || "").trim();
+  return /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+\/|macros\/)s\/[^/]+\/exec(\?.*)?$/i.test(
+    trimmed
+  );
+}
+
 export function setSheetApiUrl(url) {
   const trimmed = (url || "").trim();
-  if (trimmed) {
-    localStorage.setItem(SHEET_URL_STORAGE_KEY, trimmed);
-  } else {
+  if (!trimmed) {
     localStorage.removeItem(SHEET_URL_STORAGE_KEY);
+    return;
   }
+  if (!isValidAppsScriptExecUrl(trimmed)) {
+    throw makeApiError(
+      "Invalid URL. Paste the deployed Web App URL ending in /exec (not the /edit editor URL).",
+      400
+    );
+  }
+  localStorage.setItem(SHEET_URL_STORAGE_KEY, trimmed);
 }
 
 export function isGoogleSheetConfigured() {
@@ -67,11 +80,29 @@ function requireSheetUrl() {
   const url = getSheetApiUrl();
   if (!url) {
     throw makeApiError(
-      "Google Sheet Web App URL is not set. Open Owner (/admin) to paste your Apps Script URL.",
+      "Google Sheet Web App URL is not set. Open Owner (/admin) to paste your Apps Script /exec URL.",
+      400
+    );
+  }
+  if (!isValidAppsScriptExecUrl(url)) {
+    throw makeApiError(
+      "Saved Google Sheet URL is invalid (looks like an /edit URL). Open Owner (/admin) and paste the deployed Web App URL ending with /exec.",
       400
     );
   }
   return url;
+}
+
+async function parseJsonOrThrow(res) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw makeApiError(
+      "Google Apps Script returned HTML instead of JSON. Check that 'Who has access' is set to 'Anyone' and re-deploy.",
+      502
+    );
+  }
 }
 
 async function sheetGet(action, params = {}) {
@@ -84,8 +115,17 @@ async function sheetGet(action, params = {}) {
     }
   });
 
-  const res = await fetch(url.toString());
-  const data = await res.json();
+  let res;
+  try {
+    res = await fetch(url.toString());
+  } catch {
+    throw makeApiError(
+      "Could not reach Google Apps Script. Make sure the deployment URL ends with /exec and 'Who has access' is set to 'Anyone'.",
+      0
+    );
+  }
+
+  const data = await parseJsonOrThrow(res);
   if (data && data.error) {
     throw makeApiError(data.error, data.status || 400);
   }
@@ -94,17 +134,30 @@ async function sheetGet(action, params = {}) {
 
 async function sheetPost(action, payload = {}) {
   const baseUrl = requireSheetUrl();
-  // text/plain avoids CORS preflight on Google Apps Script Web Apps
-  const res = await fetch(baseUrl, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ action, ...payload })
-  });
-  const data = await res.json();
+  let res;
+  try {
+    // text/plain avoids CORS preflight on Google Apps Script Web Apps
+    res = await fetch(baseUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action, ...payload })
+    });
+  } catch {
+    throw makeApiError(
+      "Could not reach Google Apps Script. Make sure the deployment URL ends with /exec, 'Who has access' is set to 'Anyone', and Code.gs is linked to your Google Sheet.",
+      0
+    );
+  }
+
+  const data = await parseJsonOrThrow(res);
   if (data && data.error) {
     throw makeApiError(data.error, data.status || 400);
   }
   return data;
+}
+
+export async function testSheetConnection() {
+  return sheetGet("ping");
 }
 
 function fileToBase64(file) {

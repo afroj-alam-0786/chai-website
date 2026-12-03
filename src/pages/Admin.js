@@ -11,6 +11,7 @@ import {
   loginAdmin,
   setAdminToken,
   setSheetApiUrl,
+  testSheetConnection,
   updateOrderStatus,
   updateProduct,
   verifyAdmin
@@ -114,15 +115,21 @@ function Admin() {
     loadProducts();
   }, [isLoggedIn, loadOrders, loadProducts]);
 
-  const handleSaveSheetUrl = (e) => {
+  const handleSaveSheetUrl = async (e) => {
     e.preventDefault();
-    setSheetApiUrl(sheetUrlInput);
-    handleLogout();
-    showToast(
-      sheetUrlInput.trim()
-        ? "Google Sheet Web App URL saved!"
-        : "Google Sheet URL cleared."
-    );
+    setError("");
+    try {
+      setSheetApiUrl(sheetUrlInput);
+      handleLogout();
+      if (!sheetUrlInput.trim()) {
+        showToast("Google Sheet URL cleared.");
+        return;
+      }
+      const ping = await testSheetConnection();
+      showToast(ping.message || "Connected to Google Sheet!");
+    } catch (err) {
+      setError(err.message || "Invalid or unreachable Google Sheet URL.");
+    }
   };
 
   const handleLogin = async (e) => {

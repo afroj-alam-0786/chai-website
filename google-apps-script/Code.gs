@@ -16,6 +16,8 @@
 
 const ADMIN_USERNAME = "admin@gmail.com";
 const ADMIN_PASSWORD = "afroj@9918#";
+// Fallback Sheet ID if Apps Script was created standalone instead of via Extensions -> Apps Script
+const FALLBACK_SPREADSHEET_ID = "1i4atMkFmMRCD74YRhYf2EBhsO_N8PGopdDjGABJqc94";
 
 const PRODUCTS_SHEET = "Products";
 const ORDERS_SHEET = "Orders";
@@ -113,8 +115,21 @@ function verifyToken(token) {
   }
 }
 
+function getSpreadsheet() {
+  let ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss && FALLBACK_SPREADSHEET_ID) {
+    ss = SpreadsheetApp.openById(FALLBACK_SPREADSHEET_ID);
+  }
+  if (!ss) {
+    throw new Error(
+      "No Google Sheet linked. Open Extensions -> Apps Script from your Google Sheet or set FALLBACK_SPREADSHEET_ID."
+    );
+  }
+  return ss;
+}
+
 function getOrCreateSheet(name, headers) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet();
   let sheet = ss.getSheetByName(name);
   if (!sheet) {
     sheet = ss.insertSheet(name);
