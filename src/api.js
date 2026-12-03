@@ -1,7 +1,9 @@
 // Deployed Google Apps Script Web App URL
+const PREVIOUS_SHEET_API_URL =
+  "https://script.google.com/macros/s/AKfycbwi3nBoPAuNMvcJciZUIPyxnh0m312gMFZtmMTvN9gdM5UA44UpHWWK5iUC_MOZpvq3/exec";
 const DEFAULT_SHEET_API_URL =
   process.env.REACT_APP_SHEET_API_URL ||
-  "https://script.google.com/macros/s/AKfycbwi3nBoPAuNMvcJciZUIPyxnh0m312gMFZtmMTvN9gdM5UA44UpHWWK5iUC_MOZpvq3/exec";
+  "https://script.google.com/macros/s/AKfycbyu-5J29qz8fyaGK8DuJshs3svv9w8p7DJc_wDAPmGbOwgIWAz-sUtRe36yVL4nE9yk/exec";
 
 const ADMIN_TOKEN_KEY = "chai_owner_token";
 const SHEET_URL_STORAGE_KEY = "chai_sheet_api_url";
@@ -15,7 +17,7 @@ export function isValidAppsScriptExecUrl(url) {
 
 export function getSheetApiUrl() {
   const saved = (localStorage.getItem(SHEET_URL_STORAGE_KEY) || "").trim();
-  if (saved && isValidAppsScriptExecUrl(saved)) {
+  if (saved && saved !== PREVIOUS_SHEET_API_URL && isValidAppsScriptExecUrl(saved)) {
     return saved;
   }
   if (saved) {
