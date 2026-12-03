@@ -22,7 +22,6 @@ const FALLBACK_SPREADSHEET_ID = "1i4atMkFmMRCD74YRhYf2EBhsO_N8PGopdDjGABJqc94";
 const PRODUCTS_SHEET = "Products";
 const ORDERS_SHEET = "Orders";
 const MESSAGES_SHEET = "Messages";
-const DRIVE_FOLDER_NAME = "DesiChaiImages";
 
 const DEFAULT_PRODUCTS = [
   {
@@ -239,25 +238,6 @@ function readOrders() {
   return list;
 }
 
-function saveBase64ImageToDrive(base64Data, fileName, mimeType) {
-  const folders = DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
-  const folder = folders.hasNext()
-    ? folders.next()
-    : DriveApp.createFolder(DRIVE_FOLDER_NAME);
-
-  const cleanBase64 =
-    base64Data.indexOf(",") !== -1 ? base64Data.split(",")[1] : base64Data;
-  const decoded = Utilities.base64Decode(cleanBase64);
-  const blob = Utilities.newBlob(
-    decoded,
-    mimeType || "image/jpeg",
-    Date.now() + "-" + (fileName || "product.jpg")
-  );
-  const file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return "https://drive.google.com/thumbnail?id=" + file.getId() + "&sz=w1000";
-}
-
 function isSameDay(isoStr) {
   if (!isoStr) return false;
   const d = new Date(isoStr);
@@ -364,12 +344,8 @@ function doPost(e) {
       }
 
       let imagePath = String(body.imageUrl || "").trim();
-      if (body.imageBase64) {
-        imagePath = saveBase64ImageToDrive(
-          body.imageBase64,
-          body.imageName,
-          body.imageMimeType
-        );
+      if (!imagePath && body.imageBase64) {
+        imagePath = String(body.imageBase64).trim();
       }
       if (!imagePath) {
         imagePath = "/images/normal.png";
@@ -426,14 +402,10 @@ function doPost(e) {
           : match.description;
 
       let nextImage = match.image;
-      if (body.imageBase64) {
-        nextImage = saveBase64ImageToDrive(
-          body.imageBase64,
-          body.imageName,
-          body.imageMimeType
-        );
-      } else if (body.imageUrl !== undefined && String(body.imageUrl).trim()) {
+      if (body.imageUrl !== undefined && String(body.imageUrl).trim()) {
         nextImage = String(body.imageUrl).trim();
+      } else if (body.imageBase64) {
+        nextImage = String(body.imageBase64).trim();
       }
 
       if (!nextName || !isFinite(nextPrice) || nextPrice <= 0) {

@@ -177,20 +177,63 @@ function fileToBase64(file) {
   });
 }
 
+function compressImageToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read image file"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file"));
+      img.onload = () => {
+        const maxDim = 320;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const qualities = [0.75, 0.55, 0.4, 0.25];
+        for (const q of qualities) {
+          const dataUrl = canvas.toDataURL("image/jpeg", q);
+          if (dataUrl.length <= 45000) {
+            resolve(dataUrl);
+            return;
+          }
+        }
+        resolve(canvas.toDataURL("image/jpeg", 0.2));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 async function prepareImagePayload(imageFile, imageUrl) {
+  const trimmedUrl = (imageUrl || "").trim();
   if (imageFile) {
+    let dataUrl;
+    try {
+      dataUrl = await compressImageToDataUrl(imageFile);
+    } catch {
+      dataUrl = await fileToBase64(imageFile);
+    }
+    // Send compressed data URL via imageUrl so Apps Script never needs DriveApp permissions
     return {
-      imageBase64: await fileToBase64(imageFile),
-      imageName: imageFile.name,
-      imageMimeType: imageFile.type,
-      imageUrl: imageUrl || ""
+      imageBase64: "",
+      imageName: "",
+      imageMimeType: "",
+      imageUrl: dataUrl
     };
   }
   return {
     imageBase64: "",
     imageName: "",
     imageMimeType: "",
-    imageUrl: imageUrl || ""
+    imageUrl: trimmedUrl
   };
 }
 
