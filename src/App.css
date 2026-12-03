@@ -1350,6 +1350,21 @@ body {
   font-weight: 600;
 }
 
+.edit-btn {
+  background: #2563eb;
+  color: white;
+  border: none;
+  padding: 7px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.edit-modal-content {
+  width: 440px;
+  max-width: 94%;
+}
+
 .inactive-badge {
   color: #6b7280;
   background: #e5e7eb;

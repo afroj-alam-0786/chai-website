@@ -7,7 +7,7 @@ import {
   getAdminToken,
   getImageUrl,
   getSheetApiUrl,
-  isGoogleSheetMode,
+  isGoogleSheetConfigured,
   loginAdmin,
   setAdminToken,
   setSheetApiUrl,
@@ -38,6 +38,10 @@ function Admin() {
   const [priceDrafts, setPriceDrafts] = useState({});
   const [nameDrafts, setNameDrafts] = useState({});
   const [savingId, setSavingId] = useState("");
+
+  // Full Product Edit Modal state
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [editImageFile, setEditImageFile] = useState(null);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -116,8 +120,8 @@ function Admin() {
     handleLogout();
     showToast(
       sheetUrlInput.trim()
-        ? "Google Sheet API URL saved for this browser!"
-        : "Cleared Google Sheet URL (using Node.js backend)"
+        ? "Google Sheet Web App URL saved!"
+        : "Google Sheet URL cleared."
     );
   };
 
@@ -135,7 +139,7 @@ function Admin() {
     } catch (err) {
       setError(
         err.message ||
-          "Backend unreachable. Save your Google Sheet Web App URL below or start node backend/server.js."
+          "Please save your Google Apps Script Web App URL below first."
       );
     }
   };
@@ -178,8 +182,64 @@ function Admin() {
     }
   };
 
+  const openEditModal = (product) => {
+    setEditingProduct({
+      id: product.id,
+      name: product.name,
+      price: String(product.price),
+      description: product.description || "",
+      status: product.status || "active",
+      imageUrl: product.image || ""
+    });
+    setEditImageFile(null);
+  };
+
+  const handleSaveEditModal = async (e) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+
+    const numericPrice = Number(editingProduct.price);
+    if (!editingProduct.name.trim() || !Number.isFinite(numericPrice) || numericPrice <= 0) {
+      alert("Valid name and positive price are required");
+      return;
+    }
+
+    setSavingId(String(editingProduct.id));
+    try {
+      const data = await updateProduct(token, editingProduct.id, {
+        name: editingProduct.name.trim(),
+        price: numericPrice,
+        description: editingProduct.description.trim(),
+        status: editingProduct.status,
+        imageUrl: editingProduct.imageUrl.trim(),
+        imageFile: editImageFile
+      });
+      setProducts((prev) =>
+        prev.map((p) =>
+          String(p.id) === String(editingProduct.id) ? data.product : p
+        )
+      );
+      setNameDrafts((prev) => ({
+        ...prev,
+        [editingProduct.id]: data.product.name
+      }));
+      setPriceDrafts((prev) => ({
+        ...prev,
+        [editingProduct.id]: String(data.product.price)
+      }));
+      setEditingProduct(null);
+      setEditImageFile(null);
+      showToast(`Saved all details for ${data.product.name}`);
+    } catch (err) {
+      if (err.status === 401) handleLogout();
+      alert(err.message || "Failed to update product details");
+    } finally {
+      setSavingId("");
+    }
+  };
+
   const handleDeleteProduct = async (product) => {
-    if (!window.confirm(`Delete "${product.name}" from menu?`)) return;
+    if (!window.confirm(`Delete "${product.name}" from Google Sheet?`)) return;
 
     try {
       await deleteProduct(token, product.id);
@@ -255,9 +315,9 @@ function Admin() {
         {toast && <div className="toast">{toast}</div>}
         <h2>Owner Login ☕</h2>
         <p className="mode-hint" style={{ marginBottom: "10px" }}>
-          Storage:{" "}
+          Google Sheet:{" "}
           <strong>
-            {isGoogleSheetMode() ? "Google Sheets" : "Local Node Backend"}
+            {isGoogleSheetConfigured() ? "Connected" : "Not configured yet"}
           </strong>
         </p>
 
@@ -285,7 +345,7 @@ function Admin() {
 
         <form onSubmit={handleSaveSheetUrl} className="sheet-config-form">
           <label className="sheet-config-label">
-            Google Apps Script Web App URL (optional override)
+            Google Apps Script Web App URL
           </label>
           <input
             type="url"
@@ -309,10 +369,7 @@ function Admin() {
         <div>
           <h2>Owner Dashboard ☕</h2>
           <small>
-            Connected to:{" "}
-            <strong>
-              {isGoogleSheetMode() ? "Google Sheets" : "Local Node Backend"}
-            </strong>
+            Data Storage: <strong>Google Sheets (Products & Orders)</strong>
           </small>
         </div>
         <div className="admin-nav-actions">
@@ -343,7 +400,7 @@ function Admin() {
           className={`tab-btn ${activeTab === "products" ? "active" : ""}`}
           onClick={() => setActiveTab("products")}
         >
-          Products & Prices ({products.length})
+          Products & Details ({products.length})
         </button>
         <button
           type="button"
@@ -354,7 +411,7 @@ function Admin() {
         </button>
       </div>
 
-      {/* PRODUCTS & PRICE MANAGEMENT */}
+      {/* PRODUCTS & FULL DETAILS MANAGEMENT */}
       {activeTab === "products" && (
         <div className="admin-section">
           <table className="admin-table">
@@ -423,6 +480,13 @@ function Admin() {
                       onClick={() => handleUpdateProduct(product.id)}
                     >
                       {savingId === String(product.id) ? "Saving..." : "Update Price"}
+                    </button>
+                    <button
+                      type="button"
+                      className="edit-btn"
+                      onClick={() => openEditModal(product)}
+                    >
+                      Edit Details
                     </button>
                     <button
                       type="button"
@@ -559,6 +623,98 @@ function Admin() {
             >
               Next
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT FULL PRODUCT DETAILS MODAL */}
+      {editingProduct && (
+        <div className="popup">
+          <div className="popup-content edit-modal-content">
+            <h3>Edit Product Details (ID: {editingProduct.id})</h3>
+            <form onSubmit={handleSaveEditModal}>
+              <input
+                type="text"
+                placeholder="Product Name"
+                value={editingProduct.name}
+                onChange={(e) =>
+                  setEditingProduct({ ...editingProduct, name: e.target.value })
+                }
+                required
+              />
+
+              <input
+                type="number"
+                min="1"
+                placeholder="Price (₹)"
+                value={editingProduct.price}
+                onChange={(e) =>
+                  setEditingProduct({ ...editingProduct, price: e.target.value })
+                }
+                required
+              />
+
+              <textarea
+                placeholder="Description"
+                value={editingProduct.description}
+                onChange={(e) =>
+                  setEditingProduct({
+                    ...editingProduct,
+                    description: e.target.value
+                  })
+                }
+              />
+
+              <select
+                value={editingProduct.status}
+                onChange={(e) =>
+                  setEditingProduct({ ...editingProduct, status: e.target.value })
+                }
+              >
+                <option value="active">active</option>
+                <option value="inactive">inactive</option>
+              </select>
+
+              <input
+                type="text"
+                placeholder="Image URL (optional)"
+                value={editingProduct.imageUrl}
+                onChange={(e) =>
+                  setEditingProduct({
+                    ...editingProduct,
+                    imageUrl: e.target.value
+                  })
+                }
+              />
+
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setEditImageFile(e.target.files[0] || null)}
+              />
+
+              <div className="form-buttons">
+                <button
+                  type="submit"
+                  className="confirm-btn"
+                  disabled={savingId === String(editingProduct.id)}
+                >
+                  {savingId === String(editingProduct.id)
+                    ? "Saving..."
+                    : "Save All Details"}
+                </button>
+                <button
+                  type="button"
+                  className="cancel-btn"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setEditImageFile(null);
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

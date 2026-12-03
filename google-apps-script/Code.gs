@@ -1,6 +1,8 @@
 /**
  * Desi Chai Piyakkad — Google Sheets Backend (Google Apps Script)
  *
+ * Stores ALL data in Google Sheets (Products, Orders, Messages) — no JSON files!
+ *
  * Setup:
  * 1. Open your Google Sheet -> Extensions -> Apps Script.
  * 2. Paste this entire file into Code.gs and save.
@@ -9,7 +11,7 @@
  *    - Who has access: Anyone
  * 4. Copy the Web App URL (https://script.google.com/macros/s/.../exec)
  *    and set it as REACT_APP_SHEET_API_URL in GitHub Actions Variables
- *    (or in src/api.js).
+ *    (or paste it on the Owner Login page).
  */
 
 const ADMIN_USERNAME = "admin@gmail.com";
@@ -228,14 +230,13 @@ function saveBase64ImageToDrive(base64Data, fileName, mimeType) {
     ? folders.next()
     : DriveApp.createFolder(DRIVE_FOLDER_NAME);
 
-  const cleanBase64 = base64Data.indexOf(",") !== -1
-    ? base64Data.split(",")[1]
-    : base64Data;
+  const cleanBase64 =
+    base64Data.indexOf(",") !== -1 ? base64Data.split(",")[1] : base64Data;
   const decoded = Utilities.base64Decode(cleanBase64);
   const blob = Utilities.newBlob(
     decoded,
-    mimeType || "image/png",
-    Date.now() + "-" + (fileName || "product.png")
+    mimeType || "image/jpeg",
+    Date.now() + "-" + (fileName || "product.jpg")
   );
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
@@ -409,6 +410,17 @@ function doPost(e) {
           ? String(body.description).trim()
           : match.description;
 
+      let nextImage = match.image;
+      if (body.imageBase64) {
+        nextImage = saveBase64ImageToDrive(
+          body.imageBase64,
+          body.imageName,
+          body.imageMimeType
+        );
+      } else if (body.imageUrl !== undefined && String(body.imageUrl).trim()) {
+        nextImage = String(body.imageUrl).trim();
+      }
+
       if (!nextName || !isFinite(nextPrice) || nextPrice <= 0) {
         return jsonResponse({ error: "Invalid name or price", status: 400 });
       }
@@ -416,7 +428,7 @@ function doPost(e) {
       const now = new Date().toISOString();
       const sheet = ensureProductsSeeded();
       sheet.getRange(match.rowIndex, 2, 1, 6).setValues([
-        [nextName, nextPrice, match.image, nextStatus, nextDesc, now]
+        [nextName, nextPrice, nextImage, nextStatus, nextDesc, now]
       ]);
 
       return jsonResponse({
@@ -425,7 +437,7 @@ function doPost(e) {
           id: match.id,
           name: nextName,
           price: nextPrice,
-          image: match.image,
+          image: nextImage,
           status: nextStatus,
           description: nextDesc,
           updatedAt: now

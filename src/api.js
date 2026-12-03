@@ -1,7 +1,5 @@
-export const API_BASE_URL =
-  process.env.REACT_APP_API_URL || "http://127.0.0.1:5000";
-
-// Paste your deployed Google Apps Script Web App URL here (or set REACT_APP_SHEET_API_URL in GitHub Variables)
+// Paste your deployed Google Apps Script Web App URL here
+// (or set REACT_APP_SHEET_API_URL in GitHub Actions Variables)
 const DEFAULT_SHEET_API_URL =
   process.env.REACT_APP_SHEET_API_URL || "";
 
@@ -22,8 +20,12 @@ export function setSheetApiUrl(url) {
   }
 }
 
-export function isGoogleSheetMode() {
+export function isGoogleSheetConfigured() {
   return Boolean(getSheetApiUrl());
+}
+
+export function isGoogleSheetMode() {
+  return isGoogleSheetConfigured();
 }
 
 export function getAdminToken() {
@@ -52,19 +54,7 @@ export function getStaticImageUrl(imagePath) {
 }
 
 export function getImageUrl(imagePath) {
-  if (!imagePath) return getStaticImageUrl("/images/normal.png");
-  if (
-    imagePath.startsWith("http://") ||
-    imagePath.startsWith("https://") ||
-    imagePath.startsWith("data:")
-  ) {
-    return imagePath;
-  }
-  if (isGoogleSheetMode()) {
-    return getStaticImageUrl(imagePath);
-  }
-  const normalized = imagePath.startsWith("/") ? imagePath : `/${imagePath}`;
-  return `${API_BASE_URL}${normalized}`;
+  return getStaticImageUrl(imagePath);
 }
 
 function makeApiError(message, status = 500) {
@@ -73,8 +63,19 @@ function makeApiError(message, status = 500) {
   return err;
 }
 
+function requireSheetUrl() {
+  const url = getSheetApiUrl();
+  if (!url) {
+    throw makeApiError(
+      "Google Sheet Web App URL is not set. Open Owner (/admin) to paste your Apps Script URL.",
+      400
+    );
+  }
+  return url;
+}
+
 async function sheetGet(action, params = {}) {
-  const baseUrl = getSheetApiUrl();
+  const baseUrl = requireSheetUrl();
   const url = new URL(baseUrl);
   url.searchParams.set("action", action);
   Object.entries(params).forEach(([k, v]) => {
@@ -92,8 +93,8 @@ async function sheetGet(action, params = {}) {
 }
 
 async function sheetPost(action, payload = {}) {
-  const baseUrl = getSheetApiUrl();
-  // Use text/plain to avoid CORS preflight with Google Apps Script
+  const baseUrl = requireSheetUrl();
+  // text/plain avoids CORS preflight on Google Apps Script Web Apps
   const res = await fetch(baseUrl, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -102,15 +103,6 @@ async function sheetPost(action, payload = {}) {
   const data = await res.json();
   if (data && data.error) {
     throw makeApiError(data.error, data.status || 400);
-  }
-  return data;
-}
-
-async function restFetch(path, options = {}) {
-  const res = await fetch(`${API_BASE_URL}${path}`, options);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw makeApiError(data.message || "Request failed", res.status);
   }
   return data;
 }
@@ -124,46 +116,43 @@ function fileToBase64(file) {
   });
 }
 
+async function prepareImagePayload(imageFile, imageUrl) {
+  if (imageFile) {
+    return {
+      imageBase64: await fileToBase64(imageFile),
+      imageName: imageFile.name,
+      imageMimeType: imageFile.type,
+      imageUrl: imageUrl || ""
+    };
+  }
+  return {
+    imageBase64: "",
+    imageName: "",
+    imageMimeType: "",
+    imageUrl: imageUrl || ""
+  };
+}
+
 /* ================= AUTH ================= */
 
 export async function verifyAdmin(token) {
-  if (isGoogleSheetMode()) {
-    return sheetGet("verifyAdmin", { token });
-  }
-  return restFetch("/api/admin/verify", {
-    headers: { Authorization: `Bearer ${token}` }
-  });
+  return sheetGet("verifyAdmin", { token });
 }
 
 export async function loginAdmin(username, password) {
-  if (isGoogleSheetMode()) {
-    return sheetPost("login", { username, password });
-  }
-  return restFetch("/api/admin/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password })
-  });
+  return sheetPost("login", { username, password });
 }
 
 /* ================= PRODUCTS ================= */
 
 export async function fetchActiveProducts() {
-  if (isGoogleSheetMode()) {
-    const data = await sheetGet("getProducts");
-    return data.products || [];
-  }
-  return restFetch("/api/products");
+  const data = await sheetGet("getProducts");
+  return data.products || [];
 }
 
 export async function fetchAllProducts(token) {
-  if (isGoogleSheetMode()) {
-    const data = await sheetGet("getAllProducts", { token });
-    return data.products || [];
-  }
-  return restFetch("/api/products?all=true", {
-    headers: { Authorization: `Bearer ${token}` }
-  });
+  const data = await sheetGet("getAllProducts", { token });
+  return data.products || [];
 }
 
 export async function createProduct({
@@ -176,122 +165,55 @@ export async function createProduct({
   imageFile,
   imageUrl
 }) {
-  if (isGoogleSheetMode()) {
-    let imageBase64 = "";
-    let imageName = "";
-    let imageMimeType = "";
-    if (imageFile) {
-      imageBase64 = await fileToBase64(imageFile);
-      imageName = imageFile.name;
-      imageMimeType = imageFile.type;
-    }
-    return sheetPost("createProduct", {
-      token,
-      id,
-      name,
-      price,
-      status,
-      description,
-      imageUrl,
-      imageBase64,
-      imageName,
-      imageMimeType
-    });
-  }
-
-  const formData = new FormData();
-  if (id && id.trim()) formData.append("id", id.trim());
-  formData.append("name", name);
-  formData.append("price", price);
-  formData.append("status", status);
-  formData.append("description", description || "");
-  if (imageFile) formData.append("image", imageFile);
-
-  return restFetch("/api/products", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: formData
+  const imagePayload = await prepareImagePayload(imageFile, imageUrl);
+  return sheetPost("createProduct", {
+    token,
+    id,
+    name,
+    price,
+    status,
+    description,
+    ...imagePayload
   });
 }
 
 export async function updateProduct(token, id, updates) {
-  if (isGoogleSheetMode()) {
-    return sheetPost("updateProduct", { token, id, ...updates });
-  }
-  return restFetch(`/api/products/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify(updates)
+  const { imageFile, imageUrl, ...rest } = updates || {};
+  const imagePayload = await prepareImagePayload(imageFile, imageUrl);
+  return sheetPost("updateProduct", {
+    token,
+    id,
+    ...rest,
+    ...imagePayload
   });
 }
 
 export async function deleteProduct(token, id) {
-  if (isGoogleSheetMode()) {
-    return sheetPost("deleteProduct", { token, id });
-  }
-  return restFetch(`/api/products/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${token}` }
-  });
+  return sheetPost("deleteProduct", { token, id });
 }
 
 /* ================= ORDERS ================= */
 
 export async function fetchActiveOrders() {
-  if (isGoogleSheetMode()) {
-    const data = await sheetGet("getActiveOrders");
-    return data.orders || [];
-  }
-  return restFetch("/api/orders/active");
+  const data = await sheetGet("getActiveOrders");
+  return data.orders || [];
 }
 
 export async function fetchAllOrders(token) {
-  if (isGoogleSheetMode()) {
-    const data = await sheetGet("getOrders", { token });
-    return data.orders || [];
-  }
-  return restFetch("/api/orders", {
-    headers: { Authorization: `Bearer ${token}` }
-  });
+  const data = await sheetGet("getOrders", { token });
+  return data.orders || [];
 }
 
 export async function createOrder(orderPayload) {
-  if (isGoogleSheetMode()) {
-    return sheetPost("createOrder", orderPayload);
-  }
-  return restFetch("/api/orders", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(orderPayload)
-  });
+  return sheetPost("createOrder", orderPayload);
 }
 
 export async function updateOrderStatus(token, id, status) {
-  if (isGoogleSheetMode()) {
-    return sheetPost("updateOrderStatus", { token, id, status });
-  }
-  return restFetch(`/api/orders/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({ status })
-  });
+  return sheetPost("updateOrderStatus", { token, id, status });
 }
 
 /* ================= CONTACT ================= */
 
 export async function submitContact(contactPayload) {
-  if (isGoogleSheetMode()) {
-    return sheetPost("createContact", contactPayload);
-  }
-  return restFetch("/api/contact", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(contactPayload)
-  });
+  return sheetPost("createContact", contactPayload);
 }

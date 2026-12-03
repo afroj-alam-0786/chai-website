@@ -17,7 +17,9 @@ function ActiveOrders() {
         }
       } catch {
         if (!cancelled) {
-          setError("Unable to load active orders. Connect Google Sheet API or start the backend.");
+          setError(
+            "Unable to load active orders. Connect your Google Sheet Web App URL in Owner settings."
+          );
         }
       }
     };

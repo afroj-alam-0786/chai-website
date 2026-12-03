@@ -220,9 +220,8 @@ function Menu() {
 
       {backendOffline && (
         <p className="offline-banner">
-          Backend / Google Sheet API is not connected yet — showing default menu.
-          Set your Google Apps Script URL in Owner settings or run{" "}
-          <code>node backend/server.js</code> locally.
+          Google Sheet API is not connected yet — showing default menu. Open{" "}
+          <strong>Owner</strong> to paste your Google Apps Script Web App URL.
         </p>
       )}
 
