@@ -1,21 +1,27 @@
-// Paste your deployed Google Apps Script Web App URL here
-// (or set REACT_APP_SHEET_API_URL in GitHub Actions Variables)
+// Deployed Google Apps Script Web App URL
 const DEFAULT_SHEET_API_URL =
-  process.env.REACT_APP_SHEET_API_URL || "";
+  process.env.REACT_APP_SHEET_API_URL ||
+  "https://script.google.com/macros/s/AKfycbwi3nBoPAuNMvcJciZUIPyxnh0m312gMFZtmMTvN9gdM5UA44UpHWWK5iUC_MOZpvq3/exec";
 
 const ADMIN_TOKEN_KEY = "chai_owner_token";
 const SHEET_URL_STORAGE_KEY = "chai_sheet_api_url";
-
-export function getSheetApiUrl() {
-  const saved = localStorage.getItem(SHEET_URL_STORAGE_KEY);
-  return (saved || DEFAULT_SHEET_API_URL || "").trim();
-}
 
 export function isValidAppsScriptExecUrl(url) {
   const trimmed = (url || "").trim();
   return /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+\/|macros\/)s\/[^/]+\/exec(\?.*)?$/i.test(
     trimmed
   );
+}
+
+export function getSheetApiUrl() {
+  const saved = (localStorage.getItem(SHEET_URL_STORAGE_KEY) || "").trim();
+  if (saved && isValidAppsScriptExecUrl(saved)) {
+    return saved;
+  }
+  if (saved) {
+    localStorage.removeItem(SHEET_URL_STORAGE_KEY);
+  }
+  return DEFAULT_SHEET_API_URL.trim();
 }
 
 export function setSheetApiUrl(url) {
